@@ -101,6 +101,35 @@ textarea+textarea{border-top:1px dashed #d5c7b6;border-radius:0;padding-top:8px;
 #invite:has(#homeShare:not([hidden])) .sheet{padding-bottom:9px}
 #retry{font-size:14px;min-height:38px;padding:6px 12px}
 @media(max-height:650px){#invite .sheet{padding-block:7px 12px}#qrBox{width:min(100%,31dvh)}#invite .solid{margin-top:8px;min-height:45px}.live{font-size:13px;margin:6px auto 8px}#game{margin-top:4px}.card{min-height:50svh}}
+
+#roomBar{display:flex;align-items:center;justify-content:space-between;margin-top:9px;gap:6px;border-top:1px solid #eddfcf;padding:4px 0 0}
+#roomBar button,#cueExit{min-height:36px;font-size:14px;font-weight:650;color:var(--wine);padding-inline:7px}
+#roomBar .live{margin:0}
+#roomBar:not([hidden])+h1{margin:8px 0 14px}
+#home.guest button:disabled{opacity:.78;cursor:default}
+#home.guest .play svg:last-child{display:none}
+#homeBtn:disabled{opacity:1}
+#cueExit:focus-visible{outline-offset:1px}
+#cueName:focus{outline:none}
+#home.guest button:active{transform:none}
+#cueStatus{margin-bottom:0}
+#cueQR{padding:6px;min-height:36px}
+#cue .row{gap:2px}
+#cue .line h2{font-size:clamp(16px,4.6vw,20px)}
+#cueExit{margin-top:12px}
+#handoff{max-width:415px;margin:10svh auto;padding:28px 22px;text-align:center;word-break:keep-all}
+#handoff h1{margin:22px 0 12px;font-size:26px}
+#handoff p{margin:10px 0 22px;color:var(--muted);font-size:15px;line-height:1.6}
+#handoff .word{display:inline-flex}
+#handoff a{display:flex;align-items:center;justify-content:center;text-decoration:none;border-radius:15px;min-height:51px;font-weight:700;letter-spacing:-.03em}
+#handoff button{margin-top:15px;font-size:15px}
+#browserChoices{display:flex;gap:8px;margin-top:11px}
+#browserChoices a{flex:1;font-size:15px;color:var(--ink)}
+#externalLink{margin-top:10px}
+#homeShare{font-size:15px;margin-top:9px;font-weight:700;text-decoration:none;color:var(--wine)}
+#homeShare svg{width:16px}
+#brandHome{color:var(--wine)}
+@media(max-width:360px){#cue .sheet{padding-inline:13px}#cue .line .icon{width:35px}}
 </style>
 </head>
 <body>
@@ -181,13 +210,23 @@ textarea+textarea{border-top:1px dashed #d5c7b6;border-radius:0;padding-top:8px;
 <path d="M11 28Q0 21 6 17Q12 15 11 28M18 18Q12 4 19 5Q24 6 18 18M94 52q16-8 13 0-1 5-13 0M91 59q13 2 9 8-5 4-9-8" fill="#99d9ff"/>
 </symbol>
 </defs></svg>
+<section id="handoff" hidden>
+<div class="word" id="brandHome">Our First Toast</div>
+<h1>브라우저에서 만나요!</h1>
+<p>자동으로 열리지 않으면<br>설치된 브라우저를 선택해 주세요.</p>
+<a id="external" class="solid">기본 브라우저로 열기</a>
+<div id="browserChoices"></div>
+<button id="externalCopy">링크 복사</button>
+<input id="externalLink" readonly hidden aria-label="브라우저에서 열 링크">
+</section>
 <main>
 <header>
 <button class="word" id="homeBtn" aria-label="Our First Toast 홈"><svg aria-hidden="true"><use href="#spark"/></svg>Our First Toast</button>
 <div class="row"><button class="icon" id="editBtn" aria-label="질문 편집"></button><button class="pill" id="qrBtn">QR</button></div>
 </header>
 <section id="home">
-<h1>지금 분위기는?</h1>
+<div id="roomBar" hidden><div class="live" id="homeStatus" role="status"></div><button id="leaveLive">방 닫기</button></div>
+<h1 id="moodTitle">지금 분위기는?</h1>
 <div id="grid"></div>
 <button id="play" class="play"><svg aria-hidden="true"><use href="#cards"/></svg>다 같이 게임</button>
 </section>
@@ -204,10 +243,11 @@ textarea+textarea{border-top:1px dashed #d5c7b6;border-radius:0;padding-top:8px;
 </section>
 </main>
 <dialog id="cue" aria-labelledby="cueName"><div class="sheet">
-<div class="line"><h2 id="cueName"></h2><div class="row"><button class="icon" id="cueEdit" aria-label="이 소재 편집"></button><button class="icon close" aria-label="닫기"></button></div></div>
+<div class="line"><h2 id="cueName" tabindex="-1"></h2><div class="row"><button class="icon" id="cueQR" aria-label="참가자 초대"></button><button class="icon" id="cueEdit" aria-label="이 소재 편집"></button><button class="icon" id="cueClose" aria-label="홈으로"></button></div></div>
 <div id="cueArt"></div>
 <div aria-live="polite"><p id="prompt"></p><p id="follow" hidden></p></div>
-<div class="controls"><button id="deeper" class="outline">꼬리 질문</button><button class="solid" id="another">다른 얘기</button></div>
+<div class="controls" id="cueControls"><button id="deeper" class="outline">꼬리 질문</button><button class="solid" id="another">다른 얘기</button></div>
+<div id="cueStatus" class="live" hidden></div><button id="cueExit" hidden>방 나가기</button>
 </div></dialog>
 <dialog id="invite" aria-labelledby="qrTitle"><div class="sheet">
 <div class="line"><h2 id="qrTitle">홈 공유</h2><button class="icon close" aria-label="닫기"></button></div>
@@ -216,7 +256,7 @@ textarea+textarea{border-top:1px dashed #d5c7b6;border-radius:0;padding-top:8px;
 <input id="roomLink" readonly hidden aria-label="공유 링크">
 <div class="controls"><button class="outline" id="roomCopy">링크 복사</button><button class="outline" id="roomShare">공유</button></div>
 <button class="solid" id="roomCreate">게임 시작</button>
-<button id="homeShare" hidden>홈 화면만 공유</button>
+<button id="homeShare" hidden>대화 소재 고르기</button>
 </div></dialog>
 <dialog id="editor" aria-labelledby="editTitle"><div class="sheet">
 <div class="sticky"><div class="line"><h2 id="editTitle">질문 편집</h2><button class="pill solid close">완료</button></div>
@@ -1623,9 +1663,9 @@ for(const i of ['editBtn','cueEdit'])$(i).append(icon('pencil'));
 let topic=0,pair=null,bags=[];
 topics.forEach(([name,pic,color],i)=>{
  const b=el('button',name,'tile');b.style.setProperty('--tone',color);
- b.prepend(icon(pic,true));b.onclick=()=>{
-  topic=i;$('cue').style.setProperty('--tone',color);$('cueName').textContent=name;
-  $('cueArt').replaceChildren(icon(pic,true));drawCue();
+ b.prepend(icon(pic,true));b.onclick=async()=>{
+  if(guest||!await ensureRoom())return;
+  topic=i;drawCue()
  };
  $('grid').append(b);
 });
@@ -1636,13 +1676,49 @@ function drawCue(){
   if(!bag.length){toast('대화 소재를 추가해 주세요.');edit('t'+topic);return}
   if(bag.length>1&&bag.at(-1)===pair)bag.unshift(bag.pop());
  }
- pair=bag.pop();$('prompt').textContent=pair[0];$('follow').textContent=pair[1];
- $('follow').hidden=true;$('deeper').hidden=!pair[1].trim();$('deeper').textContent='꼬리 질문';
- if(!$('cue').open)$('cue').showModal();
+ pair=bag.pop();markActivity();
+ showCue([topic,pair[0],pair[1],false]);syncView()
 }
-$('another').onclick=drawCue;
-$('deeper').onclick=()=>{$('follow').hidden=!$('follow').hidden;$('deeper').textContent=$('follow').hidden?'꼬리 질문':'접기'};
-$('cueEdit').onclick=()=>{const i=talks[topic].indexOf(pair);$('cue').close();edit('t'+topic,i)};
+let activeCue=null;
+function cueState(visibleOnly=false){
+ if(!activeCue)return null;
+ const [i,q,follow,revealed]=activeCue;
+ return [i,q,visibleOnly&&!revealed?'':follow,revealed]
+}
+function validCue(c){
+ return Array.isArray(c)&&Number.isInteger(c[0])&&!!topics[c[0]]&&
+  typeof c[1]==='string'&&typeof c[2]==='string'&&typeof c[3]==='boolean'
+}
+function showCue(c){
+ activeCue=c;
+ const [i,q,follow,revealed]=c;
+ topic=i;
+ const [name,pic,color]=topics[i];
+ $('cue').style.setProperty('--tone',color);$('cueName').textContent=name;
+ $('cueArt').replaceChildren(icon(pic,true));
+ $('prompt').textContent=q;$('follow').textContent=follow;
+ $('follow').hidden=!revealed;$('deeper').hidden=!follow.trim();$('deeper').textContent=revealed?'접기':'꼬리 질문';
+ $('cueControls').hidden=$('cueEdit').hidden=$('cueQR').hidden=$('cueClose').hidden=guest;
+ $('cueExit').hidden=!guest;$('cueStatus').hidden=!live;
+ if(!$('cue').open){$('cue').showModal();if(guest)$('cueName').focus()}
+ $('cue').scrollTop=0
+}
+function hideCue(){activeCue=null;if($('cue').open)$('cue').close()}
+$('another').onclick=()=>{if(!guest)drawCue()};
+$('deeper').onclick=()=>{
+ if(guest||!activeCue)return;
+ activeCue[3]=!activeCue[3];showCue(activeCue);syncView()
+};
+$('cueEdit').onclick=()=>{
+ if(guest||!activeCue)return;
+ const i=talks[topic].findIndex(a=>a[0]===activeCue[1]&&a[1]===activeCue[2]);
+ endActivity();edit('t'+topic,Math.max(0,i))
+};
+$('cueQR').append(icon('qr'));$('cueQR').onclick=()=>invite(false);
+$('cueClose').append(icon('x'));$('cueClose').onclick=()=>{if(!guest)endActivity()};
+$('cue').onclick=e=>{if(e.target===$('cue')&&!guest)endActivity()};
+$('cue').oncancel=e=>{e.preventDefault();if(!guest)endActivity()};
+$('cueExit').onclick=()=>askLeave();
 $('editBtn').onclick=()=>edit('t0');
 function options(title,items,prefix){
  const g=el('optgroup');g.label=title;
@@ -1767,7 +1843,7 @@ const activeRooms=new Map();
 function remember(){
  if(!live||guest)return;
  const {id,secret,seq}=live;
- const state={secret,seq,key:deck?key:null,pos:position};
+ const state={secret,seq,key:deck?key:null,pos:position,cue:cueState()};
  activeRooms.set(id,state);
  try{sessionStorage.setItem(storeName(id),JSON.stringify(state))}catch{}
 }
@@ -1790,7 +1866,7 @@ function status(){
  if(!l.ready)label+=l.failures?' · 다시 연결 중':' · 연결 중';
  else if(guest)label+=waiting?(l.lastHost?' · 호스트 재연결 대기':' · 호스트 연결 대기'):' · 자동 진행';
  else label+=' · '+l.people.size+'명 접속 중';
- for(const id of ['liveStatus','inviteStatus']){
+ for(const id of ['liveStatus','inviteStatus','cueStatus','homeStatus']){
   const n=$(id);if(n.textContent!==label)n.textContent=label;
   n.dataset.ok=String(l.ready&&!waiting)
  }
@@ -1816,11 +1892,11 @@ function hello(l){
  else announce(l);
 }
 async function announce(l){
- if(l!==live||guest||!l.ready)return;
+ if(!l||l!==live||guest||!l.ready)return;
  // Monotone revisions reject delayed messages even when skipping backwards.
  const seq=++l.seq;
  const q=deck?.[position];
- const body=JSON.stringify([seq,deck?position:-1,deck?.length||0,q?[q.r,q.q,q.m]:null]);
+ const body=JSON.stringify([seq,deck?position:-1,deck?.length||0,q?[q.r,q.q,q.m]:null,l.ending?'closed':cueState(true)]);
  remember();
  try{
   const sig=pack(await crypto.subtle.sign(signatureType,l.signer,bytes.encode(body)));
@@ -1830,20 +1906,25 @@ async function announce(l){
 async function receiveCard(l,message){
  try{
   const {body,sig}=message;
-  if(typeof body!=='string'||body.length>22000||typeof sig!=='string'||sig.length!==86)return;
+  if(typeof body!=='string'||body.length>42000||typeof sig!=='string'||sig.length!==86)return;
   const ok=await crypto.subtle.verify(signatureType,l.verifier,unpack(sig),bytes.encode(body));
   if(!ok||l!==live)return;
-  const [seq,pos,n,row]=JSON.parse(body);
+  const [seq,pos,n,row,extra]=JSON.parse(body);
   if(!Number.isSafeInteger(seq)||seq<=l.seq||!Number.isInteger(n)||n<0||n>500||
     !Number.isInteger(pos)||pos< -1||pos>n||(pos===-1)!==(n===0))return;
   const q=row?{r:row[0],q:row[1],m:row[2],id:'current'}:null;
   if((pos>=0&&pos<n)&&(!q||!valid(q)||q.q.length>3000))return;
   l.seq=seq;l.lastHost=Date.now();status();
-  const view=JSON.stringify([pos,n,row]);
+  const view=JSON.stringify([pos,n,row,extra]);
   if(l.view===view)return;
   l.view=view;
-  if(pos<0){waitingCard();return}
-  position=pos;deck=Array(n);if(q)deck[pos]=q;
+  if(extra==='closed'){leaveRoom();return}
+  if(pos<0){
+   deck=null;position=0;showGame(false);
+   if(validCue(extra))showCue(extra);else hideCue();
+   return
+  }
+  hideCue();position=pos;deck=Array(n);if(q)deck[pos]=q;showGame(true);
   renderGame();window.scrollTo(0,0)
  }catch{}
 }
@@ -1911,35 +1992,38 @@ window.addEventListener('pageshow',e=>{if(e.persisted)resumeLive()});
 window.addEventListener('pagehide',()=>{if(guest&&live)cast(live,'bye',{who:live.who})});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeLive()});
 $('retry').onclick=()=>{if(live)connect(live)};
-async function lobby(){
- if(inviting)return;
+async function ensureRoom(){
+ if(guest||inviting)return false;
+ if(live)return true;
  inviting=true;
  const ticket=++epoch;
  try{
-  const pair=await crypto.subtle.generateKey(keyType,true,['sign','verify']);
-  const id=pack(await crypto.subtle.exportKey('raw',pair.publicKey));
-  const secret=await crypto.subtle.exportKey('jwk',pair.privateKey);
-  if(ticket!==epoch)return;
-  pending=true;guest=false;staged='';position=0;
-  linkRoom(id,{signer:pair.privateKey,secret});remember();invite(true)
- }catch{pending=false;stopLive();toast('Safari 또는 Chrome에서 다시 열어 주세요.')}
+  const keys=await crypto.subtle.generateKey(keyType,true,['sign','verify']);
+  const id=pack(await crypto.subtle.exportKey('raw',keys.publicKey));
+  const secret=await crypto.subtle.exportKey('jwk',keys.privateKey);
+  if(ticket!==epoch)return false;
+  guest=false;staged='';position=0;
+  linkRoom(id,{signer:keys.privateKey,secret});
+  window.history.replaceState({activity:false},'',homeUrl()+'#host='+id);
+  showGame(false);remember();status();return true
+ }catch{pending=false;stopLive();toast('Safari 또는 Chrome에서 다시 열어 주세요.');return false}
  finally{inviting=false}
 }
-function invite(setup,homeOnly=false){
- $('qrTitle').textContent=homeOnly?'홈 공유':live?'실시간 게임 초대':'개인 진행 링크';
+function invite(setup){
+ if(guest)return;
+ pending=setup;
+ $('qrTitle').textContent=setup?'다 같이 게임':live?'실시간 초대':'개인 진행 링크';
  $('settings').hidden=$('roomCreate').hidden=$('homeShare').hidden=!setup;
- $('inviteStatus').hidden=!live||homeOnly;
+ $('inviteStatus').hidden=!live;
  if(setup){draft();status()}
- else setLink(homeOnly?homeUrl():live?roomLink():linkFor(key));
+ else setLink(live?roomLink():linkFor(key));
  if(!$('invite').open)$('invite').showModal()
 }
-$('invite').addEventListener('close',()=>{
- if(pending){pending=false;stopLive()}
-});
+$('invite').addEventListener('close',()=>{if(!$('invite').open)pending=false});
 $('orderMode').onchange=$('limit').onchange=()=>{draft();status()};
-$('play').onclick=lobby;
-$('qrBtn').onclick=()=>deck?invite(false):lobby();
-$('homeShare').onclick=()=>{pending=false;stopLive();invite(false,true)};
+$('play').onclick=async()=>{if(await ensureRoom())invite(true)};
+$('qrBtn').onclick=async()=>{if(deck||await ensureRoom())invite(!deck)};
+$('homeShare').onclick=()=>$('invite').close();
 $('roomCopy').onclick=async()=>{
  const input=$('roomLink');
  try{await navigator.clipboard.writeText(input.value);toast('링크를 복사했어요.')}
@@ -1949,26 +2033,58 @@ $('roomCopy').onclick=async()=>{
 };
 $('roomShare').onclick=async()=>{try{await navigator.share({title:'Our First Toast',url:$('roomLink').value})}catch(e){if(e.name!=='AbortError')toast('링크 복사를 이용해 주세요.')}};
 function showGame(active){
- $('home').hidden=$('editBtn').hidden=active;
+ $('home').hidden=active;$('editBtn').hidden=active||guest;
  $('game').hidden=!active;
  $('qrBtn').hidden=$('navBtns').hidden=$('histBtn').hidden=guest;
+ $('roomBar').hidden=active||!live;
+ $('leaveLive').textContent=guest?'방 나가기':'방 닫기';
+ $('roomLeave').textContent=guest?'방 나가기':live?'게임 종료':'홈으로';
+ $('home').classList.toggle('guest',guest);
+ $('homeBtn').disabled=guest;
+ $('moodTitle').textContent=guest?'호스트가 고르는 중이에요':'지금 분위기는?';
+ for(const b of document.querySelectorAll('#grid button, #play'))b.disabled=guest;
  $('liveStatus').hidden=!(active&&live);
  $('retry').hidden=true;
  $('nextBtn').disabled=false;
+ if(live)status();
  window.scrollTo(0,0)
 }
-function waitingCard(){
- deck=null;
- $('roundLabel').textContent='입장 완료';$('count').textContent='';
- $('qText').textContent='호스트가 시작하면\n자동으로 열려요.';
- $('modeLabel').textContent='잠시만 기다려 주세요';
- $('emblem').replaceChildren(icon('cheers',true));
- document.querySelector('.card').style.background=topics[3][2]
+function syncView(){if(live&&!guest){remember();announce(live);status()}}
+function markActivity(){
+ if(live&&!guest&&!history.state?.activity){
+  if(history.state?.atHome)history.replaceState({activity:true},'',location.href);
+  else history.pushState({activity:true},'',location.href)
+ }
 }
+function endActivity(){
+ if(guest)return;
+ hideCue();deck=null;key='';position=0;pending=false;
+ document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+ showGame(false);syncView();
+ if(live&&history.state?.activity)history.replaceState({activity:false,atHome:true},'',location.href)
+}
+function leaveRoom(){
+ if(live&&!guest){
+  activeRooms.delete(live.id);try{sessionStorage.removeItem(storeName(live.id))}catch{}
+ }
+ history.replaceState(null,'',homeUrl());route()
+}
+async function askLeave(){
+ if(!live||!confirm(guest?'실시간 방에서 나갈까요?':'방을 닫고 모두 연결을 종료할까요?'))return;
+ if(!guest){
+  const l=live;
+  l.ending=true;await announce(l);
+  await new Promise(r=>setTimeout(r,170));
+  await announce(l);
+  if(live!==l)return
+ }
+ leaveRoom()
+}
+$('leaveLive').onclick=askLeave;
 async function route(){
  const ticket=++epoch;
  if(live&&guest)cast(live,'bye',{who:live.who});
- pending=false;stopLive();
+ pending=false;stopLive();hideCue();
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
  const params=new URLSearchParams(location.hash.slice(1));
  key=params.get('game');deck=null;position=0;guest=false;
@@ -1977,16 +2093,17 @@ async function route(){
    const id=params.get('live')??params.get('host');
    if(!/^[a-zA-Z0-9_-]{87}$/.test(id))throw Error();
    const saved=params.has('live')?null:recall(id);
-   if(saved?.key){
+   if(!saved&&params.has('host')&&history.state?.activity===false){history.replaceState(null,'',homeUrl());showGame(false);return}
+   if(saved?.secret){
     const signer=await crypto.subtle.importKey('jwk',saved.secret,keyType,false,['sign']);
     if(ticket!==epoch)return;
-    key=saved.key;deck=decodeDeck(key);position=Math.min(saved.pos,deck.length);
+    key=saved.key;deck=key?decodeDeck(key):null;position=deck?Math.min(saved.pos,deck.length-1):0;
     linkRoom(id,{signer,secret:saved.secret},saved.seq);
-    showGame(true);renderGame();status();
+    showGame(!!deck);if(deck)renderGame();else if(validCue(saved.cue))showCue(saved.cue);status();
    }else{
     const verifier=await crypto.subtle.importKey('raw',unpack(id),keyType,false,['verify']);
     if(ticket!==epoch)return;
-    guest=true;linkRoom(id,{verifier});showGame(true);waitingCard();status();
+    guest=true;linkRoom(id,{verifier});showGame(false);status();
    }
    return
   }
@@ -2012,23 +2129,26 @@ function renderGame(){
  $('modeLabel').textContent=done?'오늘의 게임 끝':modes[q.m];
  $('emblem').replaceChildren(icon(pic,true));document.querySelector('.card').style.background=color;
  $('prevBtn').disabled=!position;
- $('nextBtn').textContent=done?'처음부터':position===deck.length-1?'마무리':'다음 질문';
+ $('roomLeave').hidden=!!live&&!guest&&position===deck.length-1;
+ $('nextBtn').textContent=done?'처음부터':position===deck.length-1?(live?'게임 종료':'마무리'):'다음 질문';
  if(!live)window.history.replaceState({pos:position},'');
  else if(!guest){remember();announce(live);status()}
 }
 $('roomCreate').onclick=()=>{
  if(!pending||!live?.ready||!staged)return;
  key=staged;deck=decodeDeck(key);position=0;pending=false;
- window.history.pushState(null,'',homeUrl()+'#host='+live.id);
+ markActivity();
  $('invite').close();showGame(true);renderGame()
 };
 $('homeBtn').onclick=$('roomLeave').onclick=()=>{
- if(!deck&&!guest)return;
- if(live&&!guest&&!confirm('실시간 진행을 멈추고 홈으로 갈까요?'))return;
- window.history.pushState(null,'',homeUrl());route()
+ if(guest){askLeave();return}
+ if(!deck)return;
+ if(live){if(confirm('게임을 끝내고 모두 홈으로 돌아갈까요?'))endActivity();return}
+ window.history.replaceState(null,'',homeUrl());route()
 };
 function step(delta){
  if(guest||!deck||(live&&!live.ready))return;
+ if(live&&delta===1&&position===deck.length-1){endActivity();return}
  position=position===deck.length&&delta===1?0:Math.max(0,position+delta);
  renderGame()
 }
@@ -2038,14 +2158,69 @@ $('histBtn').onclick=()=>{$('histList').replaceChildren(...deck.slice(0,position
 $('presentBtn').hidden=!document.fullscreenEnabled;
 $('presentBtn').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('전체 화면을 지원하지 않아요.')}};
 document.addEventListener('fullscreenchange',()=>$('presentBtn').textContent=document.fullscreenElement?'전체 화면 종료':'전체 화면');
-window.addEventListener('popstate',route);
+window.addEventListener('popstate',()=>{
+ if(live&&!guest&&location.hash==='#host='+live.id){endActivity();return}
+ boot()
+});
 document.addEventListener('keydown',e=>{
  if(guest||!deck||document.querySelector('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.key==='ArrowRight'||e.key.toLowerCase()==='p')$('nextBtn').click();
  if(e.key==='ArrowLeft')$('prevBtn').click();
 });
-route();
+// Do not connect an embedded KakaoTalk tab as a second player.
+function browserHandoff(){
+ const ua=navigator.userAgent;
+ const android=/Android/i.test(ua);
+ const apple=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if(!/KAKAOTALK/i.test(ua)||(!android&&!apple))return false;
+ const p=new URLSearchParams(location.hash.slice(1)),id=p.get('live')||p.get('host');
+ const base=homeUrl();
+ const to=id&&/^[A-Za-z0-9_-]{87}$/.test(id)?base+'#live='+id:
+  p.has('game')&&/^[a-zA-Z0-9._-]+$/.test(p.get('game'))?base+'#game='+p.get('game'):base;
+ document.querySelector('main').hidden=true;$('handoff').hidden=false;
+ const external='kakaotalk://web/openExternal?url='+encodeURIComponent(to);
+ $('external').href=external;
+ const choices=$('browserChoices');choices.replaceChildren();
+ function add(name,scheme,app){
+  const a=el('a',name,'outline');
+  // Keep the room parameter out of Android's intent fragment.
+  const dest=new URL(to);
+  if(dest.hash){dest.search='?'+dest.hash.slice(1);dest.hash=''}
+  a.href=android?'intent://'+dest.host+dest.pathname+dest.search+'#Intent;scheme=https;action=android.intent.action.VIEW;package='+app+';end':to.replace(/^https:/,scheme+':');
+  choices.append(a)
+ }
+ if(apple)add('Safari','x-safari-https','');
+ add('Chrome','googlechromes','com.android.chrome');
+ add('Edge','microsoft-edge-https','com.microsoft.emmx');
+ $('externalLink').value=to;
+ $('externalCopy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(to);toast('링크를 복사했어요.')}
+  catch{
+   const input=$('externalLink');input.hidden=false;input.focus();input.select();input.setSelectionRange(0,to.length);
+   try{if(document.execCommand('copy')){toast('링크를 복사했어요.');return}}catch{}
+   toast('선택한 링크를 복사해 주세요.')
+  }
+ };
+ try{
+  if(!sessionStorage.getItem('external:'+to)){
+   sessionStorage.setItem('external:'+to,'1');
+   location.href=external
+  }
+ }catch{}
+ return true
+}
+function boot(){
+ const query=new URLSearchParams(location.search);
+ for(const name of ['live','game']){
+  const value=query.get(name);
+  if(!location.hash&&value&&/^[a-zA-Z0-9._-]+$/.test(value)){
+   history.replaceState(null,'',homeUrl()+'#'+name+'='+value);break
+  }
+ }
+ if(!browserHandoff())route()
+}
 
+boot();
 </script>
 </body>
 </html>
