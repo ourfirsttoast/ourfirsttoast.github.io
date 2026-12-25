@@ -90,6 +90,17 @@ textarea+textarea{border-top:1px dashed #d5c7b6;border-radius:0;padding-top:8px;
 #more .row{flex-wrap:wrap;gap:2px}
 #histList p{padding:14px 4px;border-bottom:1px solid #e6dccd;overflow-wrap:anywhere}
 #toast{position:fixed;inset:auto 0 max(30px,env(safe-area-inset-bottom));margin:auto;width:max-content;max-width:90%;padding:12px 17px;background:var(--ink);color:white;border-radius:15px;border:none;font-size:15px;z-index:30;text-align:center;pointer-events:none}
+
+#game{margin-top:12px}
+.live{margin:10px auto 13px;display:flex;justify-content:center;align-items:center;gap:7px;font-size:14px;line-height:1.4;color:var(--wine);font-weight:700;letter-spacing:-.035em}
+.live:before{content:'';border-radius:50%;width:8px;height:8px;background:#d38d23}
+.live[data-ok="true"]:before{background:#2e9268}
+#inviteStatus{margin:10px auto 4px}
+#qrBox{margin:10px auto;width:min(100%,33dvh,294px)}
+#homeShare{font-size:13px;min-height:38px;color:var(--muted);padding:6px;margin-top:5px;text-decoration:underline;text-underline-offset:3px}
+#invite:has(#homeShare:not([hidden])) .sheet{padding-bottom:9px}
+#retry{font-size:14px;min-height:38px;padding:6px 12px}
+@media(max-height:650px){#invite .sheet{padding-block:7px 12px}#qrBox{width:min(100%,31dvh)}#invite .solid{margin-top:8px;min-height:45px}.live{font-size:13px;margin:6px auto 8px}#game{margin-top:4px}.card{min-height:50svh}}
 </style>
 </head>
 <body>
@@ -181,14 +192,15 @@ textarea+textarea{border-top:1px dashed #d5c7b6;border-radius:0;padding-top:8px;
 <button id="play" class="play"><svg aria-hidden="true"><use href="#cards"/></svg>다 같이 게임</button>
 </section>
 <section id="game" hidden>
+<div class="live" id="liveStatus" role="status" hidden></div>
 <div class="card">
 <div class="line"><span id="roundLabel"></span><span id="count"></span></div>
 <div id="emblem"></div>
 <h2 id="qText" aria-live="polite"></h2>
 <span id="modeLabel"></span>
 </div>
-<div class="controls"><button class="outline" id="prevBtn">이전</button><button class="solid" id="nextBtn">다음 질문</button></div>
-<div class="foot"><button id="roomLeave">홈으로</button><button id="histBtn">기록</button><button id="presentBtn">전체 화면</button></div>
+<div class="controls" id="navBtns"><button class="outline" id="prevBtn">이전</button><button class="solid" id="nextBtn">다음 질문</button></div>
+<div class="foot"><button id="retry" class="outline" hidden>다시 연결</button><button id="roomLeave">홈으로</button><button id="histBtn">기록</button><button id="presentBtn">전체 화면</button></div>
 </section>
 </main>
 <dialog id="cue" aria-labelledby="cueName"><div class="sheet">
@@ -200,10 +212,11 @@ textarea+textarea{border-top:1px dashed #d5c7b6;border-radius:0;padding-top:8px;
 <dialog id="invite" aria-labelledby="qrTitle"><div class="sheet">
 <div class="line"><h2 id="qrTitle">홈 공유</h2><button class="icon close" aria-label="닫기"></button></div>
 <div id="settings" hidden><select id="orderMode" aria-label="질문 구성"><option value="rounds">주제별로 골고루</option><option value="all">전체 랜덤</option></select><select id="limit" aria-label="질문 수"><option value="10">10개</option><option value="20">20개</option><option value="500">전부</option></select></div>
-<div id="qrBox"></div>
+<div id="qrBox"></div><div class="live" id="inviteStatus" role="status" hidden></div>
 <input id="roomLink" readonly hidden aria-label="공유 링크">
 <div class="controls"><button class="outline" id="roomCopy">링크 복사</button><button class="outline" id="roomShare">공유</button></div>
 <button class="solid" id="roomCreate">게임 시작</button>
+<button id="homeShare" hidden>홈 화면만 공유</button>
 </div></dialog>
 <dialog id="editor" aria-labelledby="editTitle"><div class="sheet">
 <div class="sticky"><div class="line"><h2 id="editTitle">질문 편집</h2><button class="pill solid close">완료</button></div>
@@ -1732,19 +1745,201 @@ function draft(){
  }else chosen=shuffled(validQs.filter(q=>mode==='all'||q.r===Number(mode))).slice(0,max);
  staged=encodeDeck(chosen);const url=linkFor(staged);
  const error=!chosen.length?'이 주제에 질문을 추가해 주세요.':url.length>100000||chosen.some(q=>q.q.length>3000)?'질문 수나 길이를 줄여 주세요.':'';
- setLink(error?'':url);
+ if(error)staged='';
+ setLink(error?'':roomLink());
  if(error)$('qrBox').replaceChildren(el('p',error));
  $('roomCreate').textContent='게임 시작 · '+chosen.length+'문제'
 }
-function invite(setup){
- $('qrTitle').textContent=setup?'다 같이 게임':deck?'게임 참여':'홈 공유';
- $('settings').hidden=$('roomCreate').hidden=!setup;
- if(setup)draft();else setLink(deck?linkFor(key):homeUrl());
- $('invite').showModal()
+// An invite carries just the public verification key. The signing key stays
+// on the host phone. Only the visible card is sent over the live channel.
+const socketURL='wss://bsyfxitqdwbiuejucbap.supabase.co/realtime/v1/websocket?apikey=sb_publishable_d68lsugV8FRYsxqKApGA9Q_mRRVoEt7&vsn=1.0.0';
+const keyType={name:'ECDSA',namedCurve:'P-256'},signatureType={name:'ECDSA',hash:'SHA-256'};
+const bytes=new TextEncoder();
+function pack(buffer){
+ return btoa(String.fromCharCode(...new Uint8Array(buffer))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 }
-$('orderMode').onchange=$('limit').onchange=draft;
-$('play').onclick=()=>invite(true);
-$('qrBtn').onclick=()=>invite(false);
+function unpack(value){return Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))}
+const nonce=()=>pack(crypto.getRandomValues(new Uint8Array(12)));
+let live=null,guest=false,pending=false,epoch=0,inviting=false;
+const roomLink=()=>homeUrl()+'#live='+live.id;
+const storeName=id=>'toast-host:'+id;
+const activeRooms=new Map();
+function remember(){
+ if(!live||guest)return;
+ const {id,secret,seq}=live;
+ const state={secret,seq,key:deck?key:null,pos:position};
+ activeRooms.set(id,state);
+ try{sessionStorage.setItem(storeName(id),JSON.stringify(state))}catch{}
+}
+function recall(id){
+ try{return activeRooms.get(id)||JSON.parse(sessionStorage.getItem(storeName(id)))}catch{return null}
+}
+function stopLive(){
+ if(!live)return;
+ const was=live;live=null;
+ clearInterval(was.timer);clearTimeout(was.retry);clearTimeout(was.burst);
+ was.ws?.close();
+}
+function status(){
+ const l=live;
+ if(!l)return;
+ const now=Date.now();
+ for(const [id,time] of l.people)if(now-time>18000)l.people.delete(id);
+ const waiting=guest&&now-l.lastHost>14500;
+ let label=guest?'참가자':'호스트';
+ if(!l.ready)label+=l.failures?' · 다시 연결 중':' · 연결 중';
+ else if(guest)label+=waiting?(l.lastHost?' · 호스트 재연결 대기':' · 호스트 연결 대기'):' · 자동 진행';
+ else label+=' · '+l.people.size+'명 접속 중';
+ for(const id of ['liveStatus','inviteStatus']){
+  const n=$(id);if(n.textContent!==label)n.textContent=label;
+  n.dataset.ok=String(l.ready&&!waiting)
+ }
+ $('retry').hidden=l.ready&&!waiting;
+ if(pending)$('roomCreate').disabled=!l.ready||!staged;
+ if(!guest&&deck){
+  $('prevBtn').disabled=!position||!l.ready;
+  $('nextBtn').disabled=!l.ready;
+ }
+}
+function packet(l,event,payload,topic=l.topic){
+ if(l!==live||l.ws?.readyState!==1)return;
+ const ref=String(++l.serial);
+ l.ws.send(JSON.stringify({topic,event,payload,ref,join_ref:topic===l.topic?l.join:null}));
+ return ref;
+}
+function cast(l,event,payload){
+ if(l===live&&l.ready)packet(l,'broadcast',{type:'broadcast',event,payload})
+}
+function hello(l){
+ if(l!==live||!l.ready)return;
+ if(guest)cast(l,'hello',{who:l.who,seen:l.seq});
+ else announce(l);
+}
+async function announce(l){
+ if(l!==live||guest||!l.ready)return;
+ // Monotone revisions reject delayed messages even when skipping backwards.
+ const seq=++l.seq;
+ const q=deck?.[position];
+ const body=JSON.stringify([seq,deck?position:-1,deck?.length||0,q?[q.r,q.q,q.m]:null]);
+ remember();
+ try{
+  const sig=pack(await crypto.subtle.sign(signatureType,l.signer,bytes.encode(body)));
+  if(l===live&&l.seq===seq)cast(l,'card',{body,sig})
+ }catch{if(l===live)toast('동기화 실패 · 다시 연결해 주세요.')}
+}
+async function receiveCard(l,message){
+ try{
+  const {body,sig}=message;
+  if(typeof body!=='string'||body.length>22000||typeof sig!=='string'||sig.length!==86)return;
+  const ok=await crypto.subtle.verify(signatureType,l.verifier,unpack(sig),bytes.encode(body));
+  if(!ok||l!==live)return;
+  const [seq,pos,n,row]=JSON.parse(body);
+  if(!Number.isSafeInteger(seq)||seq<=l.seq||!Number.isInteger(n)||n<0||n>500||
+    !Number.isInteger(pos)||pos< -1||pos>n||(pos===-1)!==(n===0))return;
+  const q=row?{r:row[0],q:row[1],m:row[2],id:'current'}:null;
+  if((pos>=0&&pos<n)&&(!q||!valid(q)||q.q.length>3000))return;
+  l.seq=seq;l.lastHost=Date.now();status();
+  const view=JSON.stringify([pos,n,row]);
+  if(l.view===view)return;
+  l.view=view;
+  if(pos<0){waitingCard();return}
+  position=pos;deck=Array(n);if(q)deck[pos]=q;
+  renderGame();window.scrollTo(0,0)
+ }catch{}
+}
+function onCast(l,{event,payload}){
+ if(!payload||typeof payload!=='object')return;
+ if(guest&&event==='card')receiveCard(l,payload);
+ if(!guest&&event==='hello'&&typeof payload.who==='string'&&payload.who.length===16){
+  const known=l.people.has(payload.who);
+  if(known||l.people.size<100)l.people.set(payload.who,Date.now());
+  if(!known||payload.seen!==l.seq){
+   if(!l.burst)l.burst=setTimeout(()=>{l.burst=null;announce(l)},60)
+  }
+  status()
+ }
+ if(!guest&&event==='bye') {l.people.delete(payload.who);status()}
+}
+function connect(l){
+ if(l!==live)return;
+ clearTimeout(l.retry);l.ready=false;l.started=Date.now();l.lastAck=l.started;l.lastBeat=0;
+ const prev=l.ws;l.ws=null;prev?.close();status();
+ let ws;
+ const lost=()=>{
+  if(l!==live||l.ws!==ws)return;
+  l.ready=false;l.failures++;l.ws=null;ws?.close();status();
+  l.retry=setTimeout(()=>connect(l),Math.min(6000,700*l.failures))
+ };
+ try{ws=l.ws=new WebSocket(socketURL)}catch{ws=null;lost();return}
+ ws.onopen=()=>{
+  if(l!==live||l.ws!==ws)return;
+  l.join=String(l.serial+1);
+  packet(l,'phx_join',{config:{broadcast:{self:false,ack:false},presence:{enabled:false},postgres_changes:[],private:false}})
+ };
+ ws.onmessage=e=>{
+  if(l!==live||l.ws!==ws)return;
+  let msg;try{msg=JSON.parse(e.data)}catch{return}
+  if(msg.event==='phx_reply'){
+   if(msg.payload?.status!=='ok'){lost();return}
+   l.lastAck=Date.now();
+   if(msg.ref===l.join){l.ready=true;l.failures=0;status();hello(l)}
+  }else if(msg.topic===l.topic&&msg.event==='broadcast')onCast(l,msg.payload||{});
+  else if(['phx_error','phx_close'].includes(msg.event)||msg.event==='system'&&msg.payload?.status==='error')lost()
+ };
+ ws.onclose=ws.onerror=lost;
+}
+function linkRoom(id,keys,seq=0){
+ stopLive();
+ const l=live={id,...keys,seq,who:nonce(),topic:'realtime:oft-'+id,serial:0,people:new Map(),failures:0,lastHost:0,ready:false};
+ connect(l);
+ l.timer=setInterval(()=>{
+  if(l!==live)return;
+  const now=Date.now();
+  if(l.ws&&(!l.ready&&now-l.started>10000||now-l.lastAck>24000)){l.failures++;connect(l);return}
+  if(l.ready&&now-l.lastBeat>=4900){
+   l.lastBeat=now;packet(l,'heartbeat',{},'phoenix');hello(l)
+  }
+  status()
+ },1000);
+}
+function resumeLive(){
+ const l=live;if(!l)return;
+ if(!l.ready||Date.now()-l.lastAck>9000)connect(l);else hello(l)
+}
+window.addEventListener('online',resumeLive);
+window.addEventListener('pageshow',e=>{if(e.persisted)resumeLive()});
+window.addEventListener('pagehide',()=>{if(guest&&live)cast(live,'bye',{who:live.who})});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeLive()});
+$('retry').onclick=()=>{if(live)connect(live)};
+async function lobby(){
+ if(inviting)return;
+ inviting=true;
+ const ticket=++epoch;
+ try{
+  const pair=await crypto.subtle.generateKey(keyType,true,['sign','verify']);
+  const id=pack(await crypto.subtle.exportKey('raw',pair.publicKey));
+  const secret=await crypto.subtle.exportKey('jwk',pair.privateKey);
+  if(ticket!==epoch)return;
+  pending=true;guest=false;staged='';position=0;
+  linkRoom(id,{signer:pair.privateKey,secret});remember();invite(true)
+ }catch{pending=false;stopLive();toast('Safari 또는 Chrome에서 다시 열어 주세요.')}
+ finally{inviting=false}
+}
+function invite(setup,homeOnly=false){
+ $('qrTitle').textContent=homeOnly?'홈 공유':live?'실시간 게임 초대':'개인 진행 링크';
+ $('settings').hidden=$('roomCreate').hidden=$('homeShare').hidden=!setup;
+ $('inviteStatus').hidden=!live||homeOnly;
+ if(setup){draft();status()}
+ else setLink(homeOnly?homeUrl():live?roomLink():linkFor(key));
+ if(!$('invite').open)$('invite').showModal()
+}
+$('invite').addEventListener('close',()=>{
+ if(pending){pending=false;stopLive()}
+});
+$('orderMode').onchange=$('limit').onchange=()=>{draft();status()};
+$('play').onclick=lobby;
+$('qrBtn').onclick=()=>deck?invite(false):lobby();
+$('homeShare').onclick=()=>{pending=false;stopLive();invite(false,true)};
 $('roomCopy').onclick=async()=>{
  const input=$('roomLink');
  try{await navigator.clipboard.writeText(input.value);toast('링크를 복사했어요.')}
@@ -1753,25 +1948,64 @@ $('roomCopy').onclick=async()=>{
  toast('선택된 링크를 복사해 주세요.')}
 };
 $('roomShare').onclick=async()=>{try{await navigator.share({title:'Our First Toast',url:$('roomLink').value})}catch(e){if(e.name!=='AbortError')toast('링크 복사를 이용해 주세요.')}};
-// Share a fixed order, with independent navigation on each phone.
-function route(){
+function showGame(active){
+ $('home').hidden=$('editBtn').hidden=active;
+ $('game').hidden=!active;
+ $('qrBtn').hidden=$('navBtns').hidden=$('histBtn').hidden=guest;
+ $('liveStatus').hidden=!(active&&live);
+ $('retry').hidden=true;
+ $('nextBtn').disabled=false;
+ window.scrollTo(0,0)
+}
+function waitingCard(){
+ deck=null;
+ $('roundLabel').textContent='입장 완료';$('count').textContent='';
+ $('qText').textContent='호스트가 시작하면\n자동으로 열려요.';
+ $('modeLabel').textContent='잠시만 기다려 주세요';
+ $('emblem').replaceChildren(icon('cheers',true));
+ document.querySelector('.card').style.background=topics[3][2]
+}
+async function route(){
+ const ticket=++epoch;
+ if(live&&guest)cast(live,'bye',{who:live.who});
+ pending=false;stopLive();
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
- const params=new URLSearchParams(location.hash.slice(1));key=params.get('game');deck=null;position=0;
- if(key!==null){
-  try{
+ const params=new URLSearchParams(location.hash.slice(1));
+ key=params.get('game');deck=null;position=0;guest=false;
+ try{
+  if(params.has('live')||params.has('host')){
+   const id=params.get('live')??params.get('host');
+   if(!/^[a-zA-Z0-9_-]{87}$/.test(id))throw Error();
+   const saved=params.has('live')?null:recall(id);
+   if(saved?.key){
+    const signer=await crypto.subtle.importKey('jwk',saved.secret,keyType,false,['sign']);
+    if(ticket!==epoch)return;
+    key=saved.key;deck=decodeDeck(key);position=Math.min(saved.pos,deck.length);
+    linkRoom(id,{signer,secret:saved.secret},saved.seq);
+    showGame(true);renderGame();status();
+   }else{
+    const verifier=await crypto.subtle.importKey('raw',unpack(id),keyType,false,['verify']);
+    if(ticket!==epoch)return;
+    guest=true;linkRoom(id,{verifier});showGame(true);waitingCard();status();
+   }
+   return
+  }
+  if(key!==null){
    if(!key||key.length>100000)throw Error();
    deck=decodeDeck(key);
    const pos=window.history.state?.pos;
    if(Number.isInteger(pos)&&pos>=0&&pos<=deck.length)position=pos;
-  }catch{toast('링크를 확인하거나 QR을 다시 찍어 주세요.');window.history.replaceState(null,'',homeUrl())}
+  }
+ }catch{
+  if(ticket!==epoch)return;
+  stopLive();guest=false;deck=null;toast('새 게임 QR을 다시 찍어 주세요.');window.history.replaceState(null,'',homeUrl())
  }
- $('home').hidden=$('editBtn').hidden=!!deck;$('game').hidden=!deck;
- if(deck)renderGame();
- window.scrollTo(0,0);
+ showGame(!!deck);
+ if(deck){renderGame();$('liveStatus').hidden=false;$('liveStatus').textContent='이전 링크 · 개별 진행'}
 }
 function renderGame(){
  const q=deck[position],done=!q;
- const [name,pic,color]=topics[q?[0,0,2,4,1,3][q.r]:3];
+ const [,pic,color]=topics[q?[0,0,2,4,1,3][q.r]:3];
  $('roundLabel').textContent=done?'건배!':rounds[q.r];
  $('count').textContent=Math.min(position+1,deck.length)+' / '+deck.length;
  $('qText').textContent=q?.q||'우리, 다음엔 뭐 먹을까요?';
@@ -1779,19 +2013,34 @@ function renderGame(){
  $('emblem').replaceChildren(icon(pic,true));document.querySelector('.card').style.background=color;
  $('prevBtn').disabled=!position;
  $('nextBtn').textContent=done?'처음부터':position===deck.length-1?'마무리':'다음 질문';
- window.history.replaceState({pos:position},'');
+ if(!live)window.history.replaceState({pos:position},'');
+ else if(!guest){remember();announce(live);status()}
 }
-$('roomCreate').onclick=()=>{window.history.pushState({pos:0},'',linkFor(staged));route()};
-$('homeBtn').onclick=$('roomLeave').onclick=()=>{if(deck){window.history.pushState(null,'',homeUrl());route()}};
-$('prevBtn').onclick=()=>{position=Math.max(0,position-1);renderGame()};
-$('nextBtn').onclick=()=>{position=position===deck.length?0:position+1;renderGame()};
+$('roomCreate').onclick=()=>{
+ if(!pending||!live?.ready||!staged)return;
+ key=staged;deck=decodeDeck(key);position=0;pending=false;
+ window.history.pushState(null,'',homeUrl()+'#host='+live.id);
+ $('invite').close();showGame(true);renderGame()
+};
+$('homeBtn').onclick=$('roomLeave').onclick=()=>{
+ if(!deck&&!guest)return;
+ if(live&&!guest&&!confirm('실시간 진행을 멈추고 홈으로 갈까요?'))return;
+ window.history.pushState(null,'',homeUrl());route()
+};
+function step(delta){
+ if(guest||!deck||(live&&!live.ready))return;
+ position=position===deck.length&&delta===1?0:Math.max(0,position+delta);
+ renderGame()
+}
+$('prevBtn').onclick=()=>step(-1);
+$('nextBtn').onclick=()=>step(1);
 $('histBtn').onclick=()=>{$('histList').replaceChildren(...deck.slice(0,position+1).map((q,i)=>el('p',(i+1)+'. '+q.q)));$('records').showModal()};
 $('presentBtn').hidden=!document.fullscreenEnabled;
 $('presentBtn').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('전체 화면을 지원하지 않아요.')}};
 document.addEventListener('fullscreenchange',()=>$('presentBtn').textContent=document.fullscreenElement?'전체 화면 종료':'전체 화면');
 window.addEventListener('popstate',route);
 document.addEventListener('keydown',e=>{
- if(!deck||document.querySelector('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(guest||!deck||document.querySelector('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey)return;
  if(e.key==='ArrowRight'||e.key.toLowerCase()==='p')$('nextBtn').click();
  if(e.key==='ArrowLeft')$('prevBtn').click();
 });
